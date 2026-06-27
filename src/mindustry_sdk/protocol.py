@@ -1,17 +1,17 @@
 """
-Слой сериализации пакетов Mindustry (поверх транспорта ArcNet).
+Mindustry packet serialization layer (on top of the ArcNet transport).
 
-Формат полезной нагрузки NetSerializer:
-    [ id:1 ][ payloadLen:2 BE ][ compression:1 ][ payload ]   (раздел 2.2 README)
-или служебное (framework):
-    [ 0xFE ][ type:1 ][ поля... ]                              (раздел 3.2 README)
+NetSerializer payload format:
+    [ id:1 ][ payloadLen:2 BE ][ compression:1 ][ payload ]
+or a framework message:
+    [ 0xFE ][ type:1 ][ fields... ]
 
-Транспорт (раздел 3.1):
+Transport:
     TCP: [ len:2 BE ][ <NetSerializer payload> ]
-    UDP: [ <NetSerializer payload> ]   (без префикса длины)
+    UDP: [ <NetSerializer payload> ]   (no length prefix)
 
-При ОТПРАВКЕ мы всегда ставим compression=0 (сырьё) — сервер это поддерживает,
-поэтому LZ4-компрессор на стороне клиента не нужен. LZ4 нужен только для ПРИЁМА.
+When SENDING we always set compression=0 (raw) — the server supports it,
+so no client-side LZ4 compressor is needed. LZ4 is only needed for RECEIVING.
 """
 from __future__ import annotations
 
@@ -20,19 +20,19 @@ from dataclasses import dataclass
 
 try:
     import lz4.block as _lz4
-except ImportError:  # распаковка понадобится только для пакетов >= 36 байт
+except ImportError:  # decompression is only needed for packets >= 36 bytes
     _lz4 = None
 
 FRAMEWORK = 0xFE  # -2
 
-# Служебные (framework) сообщения ArcNet, раздел 3.2
+# ArcNet framework messages
 FW_PING = 0
 FW_DISCOVER = 1
 FW_KEEPALIVE = 2
 FW_REGISTER_UDP = 3
 FW_REGISTER_TCP = 4
 
-# Ручные packet id (раздел 2.2). Генерируемые (6+) — в packet_ids.py.
+# Manual packet ids. Generated ones live in the per-version tables.
 ID_STREAM_BEGIN = 0
 ID_STREAM_CHUNK = 1
 ID_WORLD_STREAM = 2
@@ -95,7 +95,7 @@ def _parse_framework(obj: bytes) -> Framework:
         return Framework(t, connection_id=cid)
     if t == FW_PING:
         return Framework(t, ping_id=struct.unpack_from(">i", obj, 2)[0], is_reply=bool(obj[6]))
-    return Framework(t)  # KEEPALIVE / DISCOVER — без полей
+    return Framework(t)  # KEEPALIVE / DISCOVER — no fields
 
 
 # ---------- building outgoing ----------

@@ -1,9 +1,9 @@
 """
-Низкоуровневый ввод/вывод, совместимый с arc.util.io.Writes / Reads.
+Low-level IO compatible with arc.util.io.Writes / Reads.
 
-Всё big-endian (Java ByteBuffer по умолчанию). Строки — Java "modified UTF-8"
-с 2-байтным беззнаковым префиксом длины (как DataOutputStream.writeUTF).
-См. protocol-research/README.md, раздел 3.5.
+Everything is big-endian (Java ByteBuffer default). Strings use Java "modified UTF-8"
+with a 2-byte unsigned length prefix (like DataOutputStream.writeUTF).
+See the protocol notes (README -> Versioning).
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import struct
 
 
 def encode_mutf8(s: str) -> bytes:
-    """Java modified UTF-8 (по UTF-16 code units; суррогаты для символов > 0xFFFF)."""
+    """Java modified UTF-8 (over UTF-16 code units; surrogate pairs for chars > 0xFFFF)."""
     out = bytearray()
     for ch in s:
         code = ord(ch)
@@ -37,7 +37,7 @@ def _emit_mutf8(out: bytearray, c: int) -> None:
 
 
 def decode_mutf8(data: bytes) -> str:
-    """Обратное к encode_mutf8. Для не-ASCII собирает code units (без склейки суррогатов)."""
+    """Inverse of encode_mutf8. For non-ASCII it reassembles code units (joining surrogate pairs)."""
     units: list[int] = []
     i, n = 0, len(data)
     while i < n:
@@ -51,7 +51,7 @@ def decode_mutf8(data: bytes) -> str:
         else:
             units.append(((b & 0x0F) << 12) | ((data[i + 1] & 0x3F) << 6) | (data[i + 2] & 0x3F))
             i += 3
-    # code units -> str (Python поймёт суррогатные пары через surrogatepass)
+    # code units -> str (Python joins surrogate pairs via surrogatepass)
     return "".join(chr(u) for u in units).encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass") \
         if any(0xD800 <= u <= 0xDFFF for u in units) else "".join(chr(u) for u in units)
 

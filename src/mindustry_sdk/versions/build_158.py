@@ -1,4 +1,4 @@
-"""Авто-сгенерировано gen_version.py для Mindustry build 158. Не редактировать вручную."""
+"""Auto-generated for Mindustry build 158. Do not edit by hand."""
 BUILD = 158
 
 PACKET_IDS = {

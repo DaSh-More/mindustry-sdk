@@ -89,12 +89,12 @@ class MindustryClient:
         self._post_confirm = 0      # game packets received after connectConfirm
         self._mismatch = False      # set if server rejected us right after handshake
 
-        # сборка WorldStream
+        # WorldStream reassembly
         self._stream_buf = bytearray()
         self._stream_total = 0
         self._stream_type = -1
 
-        # состояние управления
+        # control state
         self.world = World()
         self.spawned = False
         self.unit_id = -1
@@ -106,14 +106,14 @@ class MindustryClient:
         self.aim_x = 0.0
         self.aim_y = 0.0
         self.shooting = False
-        self.view_w = 6000.0   # большой обзор (видеть дальних юнитов, если нет тумана)
+        self.view_w = 6000.0   # large view (see distant units when there's no fog)
         self.view_h = 6000.0
         self._snapshot_id = 0
 
-        # хуки
+        # hooks
         self._hooks: dict[str, list] = {}
 
-        # события (создаются в run, внутри loop)
+        # events (created in run, inside the loop)
         self._tcp_reg = None
         self._udp_reg = None
 
@@ -143,7 +143,7 @@ class MindustryClient:
             if asyncio.iscoroutine(res):
                 await res
 
-    # ---------- транспорт ----------
+    # ---------- transport ----------
     def _send_tcp(self, obj: bytes) -> None:
         self._tcp_writer.write(proto.tcp_frame(obj))
 
@@ -174,7 +174,7 @@ class MindustryClient:
             return None
         r = Reader(data)
 
-        def rstr():  # NetworkIO: 1-байтная длина + UTF-8
+        def rstr():  # NetworkIO: 1-byte length + UTF-8
             return r.raw(r.ub()).decode("utf-8", "replace")
 
         try:
@@ -196,7 +196,7 @@ class MindustryClient:
         self._tcp_reg = asyncio.Event()
         self._udp_reg = asyncio.Event()
 
-        # определяем build сервера пингом (для версии ConnectPacket и выбора таблиц протокола)
+        # detect the server build via ping (for ConnectPacket version and table selection)
         info = await self.ping()
         if info:
             if self.version == 0:
@@ -211,7 +211,7 @@ class MindustryClient:
             raise RuntimeError("Could not determine the server build via ping; "
                                "pass build=<N> explicitly to MindustryClient(...).")
 
-        # выбираем версионные таблицы протокола под build
+        # select the protocol tables for this build
         try:
             registry.use(self.build)
         except versions.UnsupportedBuild as e:
@@ -227,8 +227,8 @@ class MindustryClient:
         await asyncio.wait_for(self._tcp_reg.wait(), timeout=5)
         self._log(f"[+] RegisterTCP, connectionID={self.conn_id}")
 
-        # НЕ connected: принимаем UDP с любого адреса (хост может отвечать с другого
-        # интерфейса), отправляем явно на (host, port)
+        # NOT connected: accept UDP from any address (the host may reply from a different
+        # interface); send explicitly to (host, port)
         self._udp_transport, _ = await loop.create_datagram_endpoint(
             lambda: _UDPProtocol(self._on_object_udp),
             local_addr=("0.0.0.0", 0))
@@ -266,7 +266,7 @@ class MindustryClient:
     def _on_object_udp(self, data: bytes) -> None:
         self._handle_object(data, "UDP")
 
-    # ---------- диспетчер ----------
+    # ---------- dispatch ----------
     def _handle_object(self, obj: bytes, transport: str) -> None:
         try:
             parsed = proto.parse_object(obj)
@@ -376,8 +376,8 @@ class MindustryClient:
             self._parse_world_header(raw)
         except Exception as e:
             self._log(f"[!] world parse failed: {e}")
-        # реальный клиент загружает мир (десятки мс) перед connectConfirm; имитируем паузу,
-        # чтобы не опередить пост-стрим настройку на занятом (десктоп) хосте
+        # a real client loads the world (tens of ms) before connectConfirm; mimic that pause
+        # so we don't outrun the server's post-stream setup on a busy (desktop) host
         asyncio.create_task(self._confirm_after_delay())
 
     async def _confirm_after_delay(self) -> None:
@@ -408,10 +408,10 @@ class MindustryClient:
         r.i(); r.f(); r.d(); r.l(); r.l()     # wave, wavetime, tick, seed0, seed1
         self.player_id = r.i()
 
-    # ---------- исходящие ----------
+    # ---------- outgoing ----------
     def _send_connect_packet(self) -> None:
-        # СТАБИЛЬНЫЙ uuid/usid (производные от имени): частая смена uuid с одного IP банится
-        # анти-читом сервера (admins.checkUuidChanges). uuid на проводе = 8 байт + 8 байт CRC.
+        # STABLE uuid/usid (derived from the name): a rapidly-changing uuid from one IP is banned
+        # by the server anti-cheat (admins.checkUuidChanges). on the wire uuid = 8 bytes + 8-byte CRC.
         import base64
         import hashlib
         uuid = hashlib.sha256(("mindustry_sdk-uuid:" + self.name).encode()).digest()[:8]

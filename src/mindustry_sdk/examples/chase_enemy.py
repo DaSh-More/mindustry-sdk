@@ -1,6 +1,6 @@
-"""Бот летит к ближайшему врагу, целится и стреляет. Демо «зрения» + управления.
+"""Bot flies to the nearest enemy, aims and shoots. Demo of vision + control.
 
-Запуск (из protocol-research):
+Run:
     pyclient/.venv/bin/python -m mindustry_sdk.examples.chase_enemy
 """
 import asyncio
@@ -9,7 +9,7 @@ import sys
 from mindustry_sdk import MindustryClient
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
-STEP = 30.0  # макс. перемещение за тик (мировых единиц)
+STEP = 30.0  # max move per tick (world units)
 
 
 def main() -> None:

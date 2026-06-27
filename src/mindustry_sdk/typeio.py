@@ -1,11 +1,11 @@
 """
-Порт TypeIO-читателей (core/src/mindustry/io/TypeIO.java) — ровно столько, чтобы
-парсить writeSync сущностей и потреблять ТОЧНОЕ число байт (иначе блоб снапшота
-рассыпается). Возвращаем удобные значения, где это просто; где нет — корректно пропускаем.
+Port of the TypeIO readers (core/src/mindustry/io/TypeIO.java) — just enough to
+parse entity writeSync and consume the EXACT number of bytes (otherwise the snapshot blob
+desyncs). We return convenient values where easy, and skip cleanly otherwise.
 
-Ограничения (редкие случаи, документированы):
-- read_status: предполагаем НЕ-dynamic эффект (id+time). Dynamic-эффекты (редкие) собьют парсинг.
-- read_payload: полный формат payload (unit.write/build.writeAll) не портирован → Unsupported.
+Limitations (rare, documented) cases:
+- read_status: assumes a NON-dynamic effect (id+time). Dynamic effects (rare) break parsing.
+- read_payload: the full payload format (unit.write/build.writeAll) is not ported -> Unsupported.
 """
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from .io import Reader, Writer
 
 
 class Unsupported(Exception):
-    """Встретился непортированный формат (например, payload) — снапшот пропускается."""
+    """An unported format was hit (e.g. payload) — the snapshot is skipped."""
 
 
-# ---------- простые ----------
+# ---------- simple ----------
 def read_tile(r: Reader) -> int:        # packed pos (int), null=-1
     return r.i()
 
@@ -55,7 +55,7 @@ def read_unit(r: Reader) -> tuple[int, int]:
     return t, uid
 
 
-# ---------- средние ----------
+# ---------- composite ----------
 def read_mounts(r: Reader) -> list[dict]:
     """b(len) + len×(b state + f aimX + f aimY)."""
     n = r.ub()
@@ -74,7 +74,7 @@ def read_abilities(r: Reader) -> list[float]:
 
 
 def read_status(r: Reader) -> dict:
-    """s(id) + f(time). ВНИМАНИЕ: dynamic-эффекты не поддержаны (см. модуль)."""
+    """s(id) + f(time). NOTE: dynamic effects are not supported (see module docstring)."""
     sid = r.s()
     time = r.f()
     return {"id": sid, "time": time}
@@ -88,7 +88,7 @@ def read_items(r: Reader) -> dict:
 
 
 def read_plans_queue_net(r: Reader):
-    """i(count); -1=None; иначе count×plan."""
+    """i(count); -1 => None; otherwise count plans."""
     count = r.i()
     if count == -1:
         return None
@@ -96,7 +96,7 @@ def read_plans_queue_net(r: Reader):
 
 
 def read_plan(r: Reader) -> dict:
-    """b(type) + i(pos); если не breaking: s(block)+b(rot)+b(hasConfig)+object(config)."""
+    """b(type) + i(pos); if not breaking: s(block)+b(rot)+b(hasConfig)+object(config)."""
     breaking = r.b()
     pos = r.i()
     if breaking == 1:
@@ -114,7 +114,7 @@ def read_payload(r: Reader):
 
 # ---------- controller ----------
 def read_controller(r: Reader) -> dict:
-    """writeController (TypeIO.java:662). Потребляет точное число байт по типу."""
+    """writeController (TypeIO.java:662). Consumes the exact number of bytes per controller type."""
     t = r.ub()
     if t == 0:                      # Player
         return {"type": "player", "player_id": r.i()}
@@ -149,12 +149,12 @@ def read_controller(r: Reader) -> dict:
         return {"type": "command", "target_pos": target_pos, "attack": attack}
     if t == 5:                      # AssemblerAI
         return {"type": "assembler"}
-    return {"type": "ai"}           # 2 и прочее — без данных
+    return {"type": "ai"}           # 2 and others — no data
 
 
-# ---------- объект (config планов и т.п.) ----------
+# ---------- object (plan config, etc.) ----------
 def read_object(r: Reader):
-    """TypeIO.writeObject (TypeIO.java:42). Дискриминатор + данные."""
+    """TypeIO.writeObject (TypeIO.java:42). Type discriminator + data."""
     t = r.b()
     if t == 0: return None
     if t == 1: return r.i()
@@ -183,7 +183,7 @@ def read_object(r: Reader):
     raise Unsupported(f"unknown object discriminator {t}")
 
 
-# ---------- ПИСАТЕЛИ (для исходящих команд) ----------
+# ---------- WRITERS (for outgoing commands) ----------
 def write_ints(w: Writer, ints: list[int]) -> None:      # writeInts: s(len)+ints
     w.s(len(ints))
     for v in ints:
@@ -212,7 +212,7 @@ def write_item(w: Writer, item_id: int | None) -> None:  # s, -1=null
     w.s(-1 if item_id is None else item_id)
 
 def write_object(w: Writer, value) -> None:
-    """TypeIO.writeObject — поддержаны частые типы config (None/int/bool/float/str)."""
+    """TypeIO.writeObject — common config types supported (None/int/bool/float/str)."""
     if value is None:
         w.b(0)
     elif isinstance(value, bool):
@@ -224,10 +224,10 @@ def write_object(w: Writer, value) -> None:
     elif isinstance(value, str):
         w.b(4); w.opt_str(value)
     else:
-        raise Unsupported(f"write_object: тип {type(value)} не поддержан")
+        raise Unsupported(f"write_object: type {type(value)} is not supported")
 
 
-# Карта имён TypeIO.writeX -> наш читатель (для кодогена entities.py)
+# Map of TypeIO.writeX names -> our reader (used by the entity codegen)
 READERS = {
     "writeTile": read_tile, "writeBuilding": read_building, "writePosEntity": read_pos_entity,
     "writeVec2": read_vec2, "writeTeam": read_team, "writeColor": read_color,

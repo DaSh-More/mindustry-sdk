@@ -1,6 +1,6 @@
-"""Бот летает по кругу вокруг точки спавна (порт v2 на SDK).
+"""Bot flies in a circle around the spawn point.
 
-Запуск: pyclient/.venv/bin/python -m mindustry_sdk.examples.follow_circle
+Usage: pyclient/.venv/bin/python -m mindustry_sdk.examples.follow_circle
 """
 import asyncio
 import math
@@ -9,8 +9,8 @@ import sys
 from mindustry_sdk import MindustryClient
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
-RADIUS = 64.0   # 8 тайлов
-SPEED = 48.0    # ед/сек
+RADIUS = 64.0   # 8 tiles
+SPEED = 48.0    # units/sec
 
 
 def main() -> None:
@@ -20,7 +20,7 @@ def main() -> None:
     @bot.on("spawn")
     async def on_spawn(c):
         state["cx"], state["cy"] = c.x, c.y
-        print(f"[spawn] кружу вокруг ({c.x:.0f},{c.y:.0f})")
+        print(f"[spawn] circling around ({c.x:.0f},{c.y:.0f})")
 
     @bot.on("tick")
     async def on_tick(c):

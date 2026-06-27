@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Извлекает таблицу packet id из сгенерированного Mindustry Call.java.
+"""Extract the packet id table from Mindustry's generated Call.java.
 
-Запуск: python gen_packet_ids.py <путь к Call.java> > packet_ids.py
+Usage: python gen_packet_ids.py <path to Call.java> > packet_ids.py
 
-ВАЖНО: id назначается по ПОЗИЦИИ среди всех вызовов registerPacket() (id = 6 + индекс),
-включая пакеты-перегрузки вида ...CallPacket2/3 — иначе все последующие id съезжают.
-ID зависят от версии игры — перегенерируй для своего сервера.
+IMPORTANT: ids are assigned by POSITION among all registerPacket() calls (id = 6 + index),
+including overload packets like ...CallPacket2/3 — otherwise all later ids shift.
+ids are version-specific — regenerate for your server.
 """
 import re
 import sys
@@ -13,7 +13,7 @@ import sys
 call = sys.argv[1] if len(sys.argv) > 1 else \
     "../../core/build/generated/source/kapt/main/mindustry/gen/Call.java"
 
-BASE = 6  # ручные пакеты 0..5 регистрируются раньше (Net.java)
+BASE = 6  # manual packets 0..5 are registered first (Net.java)
 classes: list[str] = []
 with open(call) as f:
     for line in f:
@@ -23,7 +23,7 @@ with open(call) as f:
 
 
 def method_name(cls: str) -> str:
-    """class name -> method name. Перегрузки FooCallPacket2 -> foo#2."""
+    """class name -> method name. Overloads FooCallPacket2 -> foo#2."""
     m = re.match(r"(\w+?)CallPacket(\d*)$", cls)
     if not m:
         return cls
@@ -32,8 +32,8 @@ def method_name(cls: str) -> str:
     return base if not m.group(2) else f"{base}#{m.group(2)}"
 
 
-print('"""Packet id, извлечённые из Call.java (id = 6 + позиция). Зависят от версии игры!"""')
-print("# Ручные (Net.java): 0=StreamBegin 1=StreamChunk 2=WorldStream")
+print('"""Packet ids extracted from Call.java (id = 6 + position). Version-specific!"""')
+print("# Manual (Net.java): 0=StreamBegin 1=StreamChunk 2=WorldStream")
 print("#                    3=ConnectPacket 4=AssetRequirementStream 5=AssetStream")
 print("PACKET_IDS = {")
 for idx, cls in enumerate(classes):
