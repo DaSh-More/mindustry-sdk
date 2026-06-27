@@ -19,7 +19,7 @@ from . import versions
 from . import entities
 from . import commands as cmd
 from .io import Reader, Writer
-from .models import Point, Unit
+from .models import Player, Point, Unit, coords
 from .world import World
 
 KEEPALIVE_MS = 8000
@@ -27,26 +27,6 @@ TICK_MS = 66
 TILE = 8.0
 #: seconds to wait after connectConfirm for the first game packet before declaring a mismatch
 MISMATCH_TIMEOUT = 4.0
-
-
-def _pos(obj: object) -> tuple[float, float]:
-    """Extract ``(x, y)`` from a positional object.
-
-    Accepts anything with a ``.position`` of type :class:`~mindustry_sdk.models.Point`, or with
-    numeric ``.x``/``.y`` attributes (e.g. ``Point``, ``Unit``, ``Player``, the client itself).
-    Raw tuples / separate ``x, y`` args are intentionally not accepted — pass a ``Point(x, y)``
-    for uniformity and easier debugging.
-    """
-    p = getattr(obj, "position", None)
-    if isinstance(p, Point):
-        return float(p.x), float(p.y)
-    x = getattr(obj, "x", None)
-    y = getattr(obj, "y", None)
-    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
-        return float(x), float(y)
-    raise TypeError(
-        f"expected an object with .x/.y or a .position: Point "
-        f"(e.g. Point, Unit, Player), got {type(obj).__name__}")
 
 
 def _to_id(v: "Unit | int | None") -> int | None:
@@ -502,12 +482,11 @@ class MindustryClient:
     def move_to(self, target: "Point | Unit | Player") -> None:
         """Set the controlled unit's target position (world units; 1 tile = 8).
 
-        ``target`` is a positional object — anything with ``.x``/``.y`` or a ``.position``
-        (``Point``, ``Unit``, ``Player``, …). For raw coordinates pass ``Point(x, y)``.
-        On a non-strict server (the default) the server trusts this position, so call it every
-        tick for smooth movement.
+        ``target`` is a native coordinate object — a ``Point``, ``Unit`` or ``Player``. For raw
+        coordinates pass ``Point(x, y)``. On a non-strict server (the default) the server trusts
+        this position, so call it every tick for smooth movement.
         """
-        self.x, self.y = _pos(target)
+        self.x, self.y = coords(target)
 
     def move_by(self, dx: float, dy: float) -> None:
         """Shift the target position by ``(dx, dy)`` world units (relative :meth:`move_to`)."""
@@ -515,8 +494,8 @@ class MindustryClient:
         self.y += dy
 
     def aim(self, target: "Point | Unit | Player") -> None:
-        """Aim the unit's cursor/weapons at a positional object (``.x``/``.y`` or ``.position``)."""
-        self.aim_x, self.aim_y = _pos(target)
+        """Aim the unit's cursor/weapons at a native coordinate object (``Point``/``Unit``/``Player``)."""
+        self.aim_x, self.aim_y = coords(target)
 
     def shoot(self, on: bool = True) -> None:
         """Hold (``True``) or release (``False``) the fire button for the unit's weapons."""
@@ -541,7 +520,7 @@ class MindustryClient:
         :param queue: if ``True``, append to the command queue instead of replacing it.
         :param final: ``True`` for the last batch when commanding in chunks.
         """
-        xy = _pos(pos) if pos is not None else None
+        xy = coords(pos) if pos is not None else None
         self._send_tcp(cmd.command_units(_to_ids(units), xy, _to_id(target), build_target,
                                          queue, final))
 

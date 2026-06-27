@@ -80,11 +80,12 @@ then performs the join handshake.
 | `tile_config(pos, value)` / `rotate_block(pos, cw)` / `request_item(pos, item_id, n)` | blocks |
 | `say(text)` | chat |
 
-Positional arguments (`target`, `pos`) take a **positional object** — anything with `.x`/`.y`
-or a `.position` of type `Point` (`Point`, `Unit`, `Player`, the client itself). For raw
-coordinates wrap them: `move_to(Point(x, y))`. Raw tuples / separate `x, y` args are not
-accepted on purpose — one uniform form is easier to read and debug. `units`/`target` accept
-`Unit` objects or ids. Coordinates are world units (1 tile = 8).
+Positional arguments (`target`, `pos`) take a **native coordinate object** — only `Point`,
+`Unit`, `Player` (and `Block`/`Building` later). For raw coordinates use `Point(x, y)`:
+`move_to(Point(x, y))`. Tuples, separate `x, y`, and arbitrary objects with `.x`/`.y` are not
+accepted on purpose — one uniform form is easier to read and debug. (The client exposes
+`c.position` → `Point` for convenience.) `units`/`target` accept `Unit` objects or ids.
+Coordinates are world units (1 tile = 8).
 
 ### World (`bot.world`)
 

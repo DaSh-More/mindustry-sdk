@@ -195,3 +195,24 @@ class Player:
 
     def __repr__(self) -> str:
         return f"Player(id={self.id}, {self.name!r}, team={self.team.name})"
+
+
+# native coordinate-bearing objects accepted by positional APIs (extended in later phases,
+# e.g. Block/Building). Arbitrary objects with .x/.y are intentionally NOT accepted.
+_POSITIONAL: tuple[type, ...] = (Point, Unit, Player)
+
+
+def coords(obj: "Point | Unit | Player") -> tuple[float, float]:
+    """Return ``(x, y)`` from a native positional object (``Point``/``Unit``/``Player``/…).
+
+    Only the SDK's own coordinate types are accepted — for raw coordinates pass ``Point(x, y)``.
+    Raises ``TypeError`` for anything else (tuples, bare numbers, foreign objects).
+    """
+    if isinstance(obj, Point):
+        return float(obj.x), float(obj.y)
+    if isinstance(obj, _POSITIONAL):          # Unit/Player/… expose .position: Point
+        p = obj.position
+        return float(p.x), float(p.y)
+    raise TypeError(
+        f"expected Point or a coordinate object (Unit/Player), got {type(obj).__name__}; "
+        f"for raw coordinates use Point(x, y)")

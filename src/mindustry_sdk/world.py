@@ -7,7 +7,7 @@ Updated automatically from incoming snapshots; treat it as read-only.
 """
 from __future__ import annotations
 
-from .models import Player, Point, Team, Unit
+from .models import Player, Point, Team, Unit, coords
 
 CLASS_PLAYER = 12
 
@@ -78,8 +78,8 @@ class World:
         return [u for u in self.units.values() if u.team == t and u.id != mu]
 
     def nearest_enemy(self, origin: "Point | Unit | Player") -> Unit | None:
-        """The visible enemy unit closest to ``origin`` (any object with ``.x``/``.y``)."""
-        px, py = origin.x, origin.y
+        """The visible enemy unit closest to ``origin`` (a ``Point``/``Unit``/``Player``)."""
+        px, py = coords(origin)
         es = self.enemies()
         if not es:
             return None

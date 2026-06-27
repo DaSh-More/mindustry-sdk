@@ -3,7 +3,8 @@ import pytest
 
 from mindustry_sdk import Player, Point, Team, Unit, UnitType
 from mindustry_sdk import models
-from mindustry_sdk.client import _pos, _to_id, _to_ids
+from mindustry_sdk.client import _to_id, _to_ids
+from mindustry_sdk.models import coords
 from mindustry_sdk.world import World
 
 
@@ -76,8 +77,18 @@ def test_command_normalizers():
     assert _to_id(7) == 7
     assert _to_id(None) is None
     assert _to_ids([u, 7]) == [5, 7]
-    # _pos accepts positional objects (.x/.y or .position), not tuples / loose args
-    assert _pos(u) == (100.0, 200.0)
-    assert _pos(Point(1, 2)) == (1.0, 2.0)
+
+
+def test_coords_only_native_types():
+    # coords accepts only native coordinate objects (Point/Unit/Player), not tuples / foreigns
+    assert coords(Unit(_unit_raw())) == (100.0, 200.0)
+    assert coords(Point(1, 2)) == (1.0, 2.0)
+    assert coords(Player(_player_raw(), World())) == (100.0, 200.0)
     with pytest.raises(TypeError):
-        _pos((3, 4))
+        coords((3, 4))                       # raw tuple rejected
+
+    class Fake:                              # arbitrary object with x/y is NOT accepted
+        x = 1
+        y = 2
+    with pytest.raises(TypeError):
+        coords(Fake())
