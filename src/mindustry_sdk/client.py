@@ -19,6 +19,7 @@ from . import versions
 from . import entities
 from . import commands as cmd
 from .io import Reader, Writer
+from .models import Point, Unit
 from .world import World
 
 KEEPALIVE_MS = 8000
@@ -26,6 +27,27 @@ TICK_MS = 66
 TILE = 8.0
 #: seconds to wait after connectConfirm for the first game packet before declaring a mismatch
 MISMATCH_TIMEOUT = 4.0
+
+
+def _to_xy(v: "Point | Unit | tuple[float, float]") -> tuple[float, float]:
+    """Normalize a Point/Unit/(x, y) into an ``(x, y)`` float tuple."""
+    if isinstance(v, (Point, Unit)):
+        return float(v.x), float(v.y)
+    return float(v[0]), float(v[1])
+
+
+def _to_id(v: "Unit | int | None") -> int | None:
+    """Normalize a Unit/object-with-id/int into an int id (or None)."""
+    if v is None:
+        return None
+    if isinstance(v, Unit):
+        return v.id
+    return getattr(v, "id", v)
+
+
+def _to_ids(units: "list[Unit | int]") -> list[int]:
+    """Normalize a list of Units/ints into a list of int ids."""
+    return [_to_id(u) for u in units]
 
 
 class ProtocolMismatch(Exception):
@@ -321,8 +343,8 @@ class MindustryClient:
             if not self.spawned:
                 self.spawned = True
                 self.dead = False
-                self.x = self._prev_x = me["x"]
-                self.y = self._prev_y = me["y"]
+                self.x = self._prev_x = me.x
+                self.y = self._prev_y = me.y
                 asyncio.create_task(self._emit("spawn", self))
 
     def _on_hidden_snapshot(self, payload: bytes) -> None:
@@ -459,22 +481,23 @@ class MindustryClient:
         self._send_udp(proto.build_game_payload(registry.active.packet_ids["clientSnapshot"], w.bytes()))
 
     # ---------- control API ----------
-    def move_to(self, x: float, y: float) -> None:
+    def move_to(self, pos: "Point | Unit | tuple[float, float] | float", y: float | None = None) -> None:
         """Set the controlled unit's target position (world units; 1 tile = 8).
 
-        On a non-strict server (the default) the server trusts this position, so the unit
-        effectively teleports there each tick — call it every tick for smooth movement.
+        Accepts a :class:`~mindustry_sdk.models.Point`, a :class:`~mindustry_sdk.models.Unit`,
+        an ``(x, y)`` tuple, or two ``x, y`` arguments. On a non-strict server (the default) the
+        server trusts this position, so call it every tick for smooth movement.
         """
-        self.x, self.y = float(x), float(y)
+        self.x, self.y = (float(pos), float(y)) if y is not None else _to_xy(pos)
 
     def move_by(self, dx: float, dy: float) -> None:
         """Shift the target position by ``(dx, dy)`` world units (relative :meth:`move_to`)."""
         self.x += dx
         self.y += dy
 
-    def aim(self, x: float, y: float) -> None:
-        """Aim the unit's cursor/weapons at world point ``(x, y)``."""
-        self.aim_x, self.aim_y = float(x), float(y)
+    def aim(self, target: "Point | Unit | tuple[float, float] | float", y: float | None = None) -> None:
+        """Aim the unit's cursor/weapons at a Point/Unit/``(x, y)`` (or two ``x, y`` args)."""
+        self.aim_x, self.aim_y = (float(target), float(y)) if y is not None else _to_xy(target)
 
     def shoot(self, on: bool = True) -> None:
         """Hold (``True``) or release (``False``) the fire button for the unit's weapons."""
@@ -487,31 +510,34 @@ class MindustryClient:
         """
         self._send_tcp(cmd.send_chat(text))
 
-    def command_units(self, unit_ids: list[int], pos: tuple[float, float] | None = None,
-                      unit_target: int | None = None, build_target: int | None = None,
+    def command_units(self, units: "list[Unit | int]",
+                      pos: "Point | Unit | tuple[float, float] | None" = None,
+                      target: "Unit | int | None" = None, build_target: int | None = None,
                       queue: bool = False, final: bool = True) -> None:
-        """Issue an RTS-style order to friendly AI units (by id).
+        """Issue an RTS-style order to friendly AI units.
 
-        :param unit_ids: ids of the units to command.
-        :param pos: ``(x, y)`` world point to move to, or ``None``.
-        :param unit_target: id of an enemy unit to attack, or ``None``.
+        :param units: units (objects) or unit ids to command.
+        :param pos: a Point/Unit/``(x, y)`` to move to, or ``None``.
+        :param target: an enemy :class:`Unit` (or id) to attack, or ``None``.
         :param build_target: packed tile position of a building to attack, or ``None``.
         :param queue: if ``True``, append to the command queue instead of replacing it.
         :param final: ``True`` for the last batch when commanding in chunks.
         """
-        self._send_tcp(cmd.command_units(unit_ids, pos, unit_target, build_target, queue, final))
+        xy = _to_xy(pos) if pos is not None else None
+        self._send_tcp(cmd.command_units(_to_ids(units), xy, _to_id(target), build_target,
+                                         queue, final))
 
-    def set_unit_command(self, unit_ids: list[int], command_id: int) -> None:
+    def set_unit_command(self, units: "list[Unit | int]", command_id: int) -> None:
         """Set the AI command (move/attack/…) of the given units by ``UnitCommand`` id."""
-        self._send_tcp(cmd.set_unit_command(unit_ids, command_id))
+        self._send_tcp(cmd.set_unit_command(_to_ids(units), _to_id(command_id)))
 
-    def set_unit_stance(self, unit_ids: list[int], stance_id: int, enable: bool = True) -> None:
+    def set_unit_stance(self, units: "list[Unit | int]", stance_id: int, enable: bool = True) -> None:
         """Enable/disable a stance (stop/hold/patrol/…) on the given units by ``UnitStance`` id."""
-        self._send_tcp(cmd.set_unit_stance(unit_ids, stance_id, enable))
+        self._send_tcp(cmd.set_unit_stance(_to_ids(units), _to_id(stance_id), enable))
 
-    def control_unit(self, unit_id: int | None) -> None:
-        """Possess the unit with ``unit_id`` (or ``None`` to release control)."""
-        self._send_tcp(cmd.unit_control(unit_id))
+    def control_unit(self, unit: "Unit | int | None") -> None:
+        """Possess the given :class:`Unit` (or unit id), or ``None`` to release control."""
+        self._send_tcp(cmd.unit_control(_to_id(unit)))
 
     def respawn(self) -> None:
         """Request a respawn / spawn a fresh unit from the core."""

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+Object model (phase 1). **Breaking**: the world now returns typed objects instead of dicts.
+
+- `world.units` / `world.players` hold `Unit` / `Player` objects; `world.me` is a `Unit`,
+  `world.enemies()` / `allies()` / `nearest_enemy()` return `Unit`s.
+- New types: `Unit`, `Player`, `Team` (+ constants), `Point`, `UnitType` (id-only for now).
+  Every wrapper keeps the raw dict as `.raw`.
+- Control methods accept objects and primitives: `move_to(Point|Unit|(x,y)|x,y)`,
+  `aim(Unit|Point|(x,y))`, `command_units([Unit], pos=…, target=Unit)`, `control_unit(Unit)`.
+- Migration: `unit["x"]` -> `unit.x`, `unit["team"]` -> `unit.team` (a `Team`), ids -> objects.
+- Content names (Block/Item/UnitType with names) and Building/tiles come in a later phase
+  (see `docs/object-model-plan.md`).
+
 ## 0.1.0 (unreleased)
 
 First release.

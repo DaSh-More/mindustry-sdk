@@ -1,7 +1,7 @@
 """Bot flies to the nearest enemy, aims and shoots. Demo of vision + control.
 
 Run:
-    pyclient/.venv/bin/python -m mindustry_sdk.examples.chase_enemy
+    python -m mindustry_sdk.examples.chase_enemy [host]
 """
 import asyncio
 import sys
@@ -17,7 +17,8 @@ def main() -> None:
 
     @bot.on("spawn")
     async def on_spawn(c):
-        print(f"[spawn] unit_id={c.unit_id} pos=({c.x:.0f},{c.y:.0f}) team={c.world.my_team}")
+        me = c.world.me
+        print(f"[spawn] {me!r}")
 
     @bot.on("tick")
     async def on_tick(c):
@@ -27,12 +28,12 @@ def main() -> None:
         if enemy is None:
             c.shoot(False)
             return
-        dx, dy = enemy["x"] - c.x, enemy["y"] - c.y
+        dx, dy = enemy.x - c.x, enemy.y - c.y
         d = (dx * dx + dy * dy) ** 0.5
         if d > 1:
             step = min(d, STEP)
             c.move_by(dx / d * step, dy / d * step)
-        c.aim(enemy["x"], enemy["y"])
+        c.aim(enemy)          # aim accepts a Unit directly
         c.shoot(d < 900)
 
     asyncio.run(bot.run())

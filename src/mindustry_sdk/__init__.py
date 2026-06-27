@@ -29,8 +29,13 @@ bundled table does not match the server it raises ``ProtocolMismatch`` — both 
 generate a correct table (see README -> Versioning).
 """
 from .client import MindustryClient, ProtocolMismatch
+from .models import Player, Point, Team, Unit, UnitType
 from .versions import UnsupportedBuild
 from .versions import available as supported_builds
+from .world import World
 
-__version__ = "0.1.0"
-__all__ = ["MindustryClient", "ProtocolMismatch", "UnsupportedBuild", "supported_builds"]
+__version__ = "0.2.0"
+__all__ = [
+    "MindustryClient", "ProtocolMismatch", "UnsupportedBuild", "supported_builds",
+    "World", "Unit", "Player", "Team", "Point", "UnitType",
+]

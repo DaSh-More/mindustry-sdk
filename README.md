@@ -21,10 +21,10 @@ async def spawned(c):
 
 @bot.on("tick")                  # ~ every 66 ms
 async def tick(c):
-    enemy = c.world.nearest_enemy(c.x, c.y)
+    enemy = c.world.nearest_enemy(c.x, c.y)   # a Unit, or None
     if enemy:
-        c.move_to(enemy["x"], enemy["y"])
-        c.aim(enemy["x"], enemy["y"])
+        c.move_to(enemy)         # accepts a Unit / Point / (x, y)
+        c.aim(enemy)
         c.shoot(True)
     else:
         c.shoot(False)
@@ -84,12 +84,17 @@ Coordinates are in world units (1 tile = 8 units).
 
 ### World (`bot.world`)
 
-- `world.me` — your unit (dict of synced fields), `world.my_unit_id`, `world.my_team`
-- `world.units` / `world.players` — all visible entities, keyed by id
-- `world.enemies()` / `world.allies()` / `world.nearest_enemy(x, y)`
+Returns typed objects (`Unit`, `Player`, `Team`, `Point`). Each wrapper keeps the raw synced
+dict as `.raw`.
+
+- `world.me` — your `Unit` (or `None`); `world.my_player` — your `Player`; `world.my_team` — `Team`
+- `world.units` / `world.players` — id → `Unit` / `Player`
+- `world.enemies()` / `world.allies()` / `world.nearest_enemy(point | (x, y) | x, y)` → `Unit`s
 - `world.wave`, `world.enemies_left`, `world.game_over`
 
-Unit fields include `id, _class, team, x, y, health, rotation, isShooting, aimX, aimY, vel, type`.
+`Unit`: `.id .x .y .pos .rotation .health .dead .shooting .aim .vel .team .type
+.controlled_by_player_id .dst(other) .raw`. `Player`: `.id .name .team .admin .unit .pos`.
+`UnitType.name` is filled once a content registry is added (a later phase); for now it's id-only.
 
 ## Versioning
 

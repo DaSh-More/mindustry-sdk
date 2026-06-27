@@ -22,10 +22,10 @@ async def spawned(c):
 
 @bot.on("tick")                  # ~ каждые 66 мс
 async def tick(c):
-    enemy = c.world.nearest_enemy(c.x, c.y)
+    enemy = c.world.nearest_enemy(c.x, c.y)   # объект Unit или None
     if enemy:
-        c.move_to(enemy["x"], enemy["y"])
-        c.aim(enemy["x"], enemy["y"])
+        c.move_to(enemy)         # принимает Unit / Point / (x, y)
+        c.aim(enemy)
         c.shoot(True)
     else:
         c.shoot(False)
@@ -85,12 +85,17 @@ uv run python -m mindustry_sdk.examples.chase_enemy   127.0.0.1   # охотит
 
 ### Мир (`bot.world`)
 
-- `world.me` — наш юнит (словарь синхронизированных полей), `world.my_unit_id`, `world.my_team`
-- `world.units` / `world.players` — все видимые сущности по id
-- `world.enemies()` / `world.allies()` / `world.nearest_enemy(x, y)`
+Возвращает типизированные объекты (`Unit`, `Player`, `Team`, `Point`). У каждого обёртка хранит
+исходный словарь в `.raw`.
+
+- `world.me` — наш `Unit` (или `None`); `world.my_player` — наш `Player`; `world.my_team` — `Team`
+- `world.units` / `world.players` — id → `Unit` / `Player`
+- `world.enemies()` / `world.allies()` / `world.nearest_enemy(point | (x, y) | x, y)` → `Unit`
 - `world.wave`, `world.enemies_left`, `world.game_over`
 
-Поля юнита: `id, _class, team, x, y, health, rotation, isShooting, aimX, aimY, vel, type`.
+`Unit`: `.id .x .y .pos .rotation .health .dead .shooting .aim .vel .team .type
+.controlled_by_player_id .dst(other) .raw`. `Player`: `.id .name .team .admin .unit .pos`.
+`UnitType.name` заполняется после добавления реестра контента (отдельный этап); пока только id.
 
 ## Версионирование
 

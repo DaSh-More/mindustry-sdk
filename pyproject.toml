@@ -1,6 +1,6 @@
 [project]
 name = "mindustry-sdk"
-version = "0.1.0"
+version = "0.2.0"
 description = "Asyncio SDK to connect to a Mindustry multiplayer server as a player and control a unit programmatically."
 readme = "README.md"
 requires-python = ">=3.10"
