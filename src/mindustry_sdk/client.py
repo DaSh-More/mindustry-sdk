@@ -10,6 +10,8 @@ import os
 import socket
 import struct
 import zlib
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from . import protocol as proto
 from . import registry
@@ -44,9 +46,26 @@ class _UDPProtocol(asyncio.DatagramProtocol):
 
 
 class MindustryClient:
+    """Asyncio client that joins a Mindustry server as a player and controls a unit.
+
+    Typical use: register ``@client.on("tick")`` / ``@client.on("spawn")`` handlers, then
+    ``await client.run()``. Read the live game state via :attr:`world` and act with
+    :meth:`move_to`, :meth:`aim`, :meth:`shoot`, :meth:`command_units`, etc.
+    """
+
     def __init__(self, host: str, port: int = 6567, name: str = "PyBot",
                  version: int = 0, version_type: str = "official",
-                 build: int | None = None, verbose: bool = True):
+                 build: int | None = None, verbose: bool = True) -> None:
+        """Create a client (does not connect yet — call :meth:`run`).
+
+        :param host: server host/IP.
+        :param port: server port (TCP and UDP), default 6567.
+        :param name: player name shown in game.
+        :param version: build sent in the ConnectPacket; ``0`` means take it from the ping.
+        :param version_type: build type sent in the ConnectPacket (usually ``"official"``).
+        :param build: force a specific protocol table; ``None`` auto-detects via the ping.
+        :param verbose: print connection/status lines to stdout.
+        """
         self.host = host
         self.port = port
         self.name = name
@@ -103,9 +122,17 @@ class MindustryClient:
             print(msg)
 
     # ---------- hooks ----------
-    def on(self, event: str):
-        """Decorator to register a handler: ``@client.on('tick'|'spawn'|'chat'|'packet')``."""
-        def deco(fn):
+    def on(self, event: str) -> Callable[[Callable], Callable]:
+        """Register an event handler (decorator).
+
+        Events: ``"tick"`` (~every 66 ms while in game), ``"spawn"`` (once, when your unit first
+        appears), ``"packet"`` (every incoming game packet, called as ``handler(name, pkt)``).
+        Handlers may be sync or ``async`` (awaited for ``tick``/``spawn``).
+
+        :param event: event name to subscribe to.
+        :returns: a decorator that registers and returns the handler unchanged.
+        """
+        def deco(fn: Callable) -> Callable:
             self._hooks.setdefault(event, []).append(fn)
             return fn
         return deco
@@ -124,8 +151,11 @@ class MindustryClient:
         if self._udp_transport is not None:
             self._udp_transport.sendto(obj, (self.host, self.port))
 
-    async def ping(self) -> dict | None:
-        """UDP DiscoverHost ping -> host data (version, versionType, name, map, players, wave)."""
+    async def ping(self) -> dict[str, Any] | None:
+        """Send a UDP DiscoverHost ping and return host data, or ``None`` if unreachable.
+
+        :returns: dict with ``name, map, players, wave, version`` (build), ``version_type``.
+        """
         loop = asyncio.get_running_loop()
 
         def _do():
@@ -156,6 +186,12 @@ class MindustryClient:
                 "version": version, "version_type": vtype}
 
     async def connect(self) -> None:
+        """Ping the server, select the protocol table, and perform the ArcNet join handshake.
+
+        Usually called for you by :meth:`run`. Raises :class:`versions.UnsupportedBuild` if no
+        table is bundled for the server's build, or ``RuntimeError`` if the build can't be
+        detected and none was forced via ``build=``.
+        """
         loop = asyncio.get_running_loop()
         self._tcp_reg = asyncio.Event()
         self._udp_reg = asyncio.Event()
@@ -395,8 +431,13 @@ class MindustryClient:
         self._send_tcp(proto.build_game_payload(proto.ID_CONNECT_PACKET, w.bytes()))
 
     def send_client_snapshot(self) -> None:
-        # скорость для интерполяции — из дельты позиции (в нестрогом режиме сервер всё равно
-        # доверяет x/y); масштаб ~ к секунде
+        """Send one ``clientSnapshot`` (the per-tick player state: position, aim, shooting…).
+
+        Called automatically every ~66 ms from :meth:`run`; you normally don't call it directly —
+        set state via :meth:`move_to`, :meth:`aim`, :meth:`shoot` and it is sent on the next tick.
+        """
+        # velocity for interpolation — from the position delta (a non-strict server trusts x/y
+        # anyway); scaled to ~ per second
         vx = (self.x - self._prev_x) * (1000.0 / TICK_MS)
         vy = (self.y - self._prev_y) * (1000.0 / TICK_MS)
         self._prev_x, self._prev_y = self.x, self.y
@@ -417,46 +458,78 @@ class MindustryClient:
         w.f(self.x); w.f(self.y); w.f(self.view_w); w.f(self.view_h)  # view
         self._send_udp(proto.build_game_payload(registry.active.packet_ids["clientSnapshot"], w.bytes()))
 
-    # ---------- API управления ----------
+    # ---------- control API ----------
     def move_to(self, x: float, y: float) -> None:
-        """Поставить юнит в точку (в нестрогом режиме сервер доверяет координатам)."""
+        """Set the controlled unit's target position (world units; 1 tile = 8).
+
+        On a non-strict server (the default) the server trusts this position, so the unit
+        effectively teleports there each tick — call it every tick for smooth movement.
+        """
         self.x, self.y = float(x), float(y)
 
     def move_by(self, dx: float, dy: float) -> None:
-        self.x += dx; self.y += dy
+        """Shift the target position by ``(dx, dy)`` world units (relative :meth:`move_to`)."""
+        self.x += dx
+        self.y += dy
 
     def aim(self, x: float, y: float) -> None:
+        """Aim the unit's cursor/weapons at world point ``(x, y)``."""
         self.aim_x, self.aim_y = float(x), float(y)
 
     def shoot(self, on: bool = True) -> None:
+        """Hold (``True``) or release (``False``) the fire button for the unit's weapons."""
         self.shooting = bool(on)
 
     def say(self, text: str) -> None:
+        """Send a chat message to the server.
+
+        Note: the server drops chat sent within the first ~500 ms after joining.
+        """
         self._send_tcp(cmd.send_chat(text))
 
-    def command_units(self, unit_ids, pos=None, unit_target=None, build_target=None,
-                      queue=False, final=True) -> None:
+    def command_units(self, unit_ids: list[int], pos: tuple[float, float] | None = None,
+                      unit_target: int | None = None, build_target: int | None = None,
+                      queue: bool = False, final: bool = True) -> None:
+        """Issue an RTS-style order to friendly AI units (by id).
+
+        :param unit_ids: ids of the units to command.
+        :param pos: ``(x, y)`` world point to move to, or ``None``.
+        :param unit_target: id of an enemy unit to attack, or ``None``.
+        :param build_target: packed tile position of a building to attack, or ``None``.
+        :param queue: if ``True``, append to the command queue instead of replacing it.
+        :param final: ``True`` for the last batch when commanding in chunks.
+        """
         self._send_tcp(cmd.command_units(unit_ids, pos, unit_target, build_target, queue, final))
 
-    def set_unit_command(self, unit_ids, command_id) -> None:
+    def set_unit_command(self, unit_ids: list[int], command_id: int) -> None:
+        """Set the AI command (move/attack/…) of the given units by ``UnitCommand`` id."""
         self._send_tcp(cmd.set_unit_command(unit_ids, command_id))
 
-    def set_unit_stance(self, unit_ids, stance_id, enable=True) -> None:
+    def set_unit_stance(self, unit_ids: list[int], stance_id: int, enable: bool = True) -> None:
+        """Enable/disable a stance (stop/hold/patrol/…) on the given units by ``UnitStance`` id."""
         self._send_tcp(cmd.set_unit_stance(unit_ids, stance_id, enable))
 
-    def control_unit(self, unit_id) -> None:
+    def control_unit(self, unit_id: int | None) -> None:
+        """Possess the unit with ``unit_id`` (or ``None`` to release control)."""
         self._send_tcp(cmd.unit_control(unit_id))
 
     def respawn(self) -> None:
+        """Request a respawn / spawn a fresh unit from the core."""
         self._send_tcp(cmd.unit_clear())
 
-    def tile_config(self, build_pos, value) -> None:
+    def tile_config(self, build_pos: int, value: Any) -> None:
+        """Configure a building at packed tile position ``build_pos`` with ``value``.
+
+        ``value`` type depends on the block (int/bool/float/str/item id…).
+        """
         self._send_tcp(cmd.tile_config(build_pos, value))
 
-    def rotate_block(self, build_pos, clockwise=True) -> None:
+    def rotate_block(self, build_pos: int, clockwise: bool = True) -> None:
+        """Rotate the building at packed tile position ``build_pos``."""
         self._send_tcp(cmd.rotate_block(build_pos, clockwise))
 
-    def request_item(self, build_pos, item_id, amount) -> None:
+    def request_item(self, build_pos: int, item_id: int, amount: int) -> None:
+        """Take ``amount`` of item ``item_id`` from the building at packed tile ``build_pos``."""
         self._send_tcp(cmd.request_item(build_pos, item_id, amount))
 
     # ---------- main loop ----------
@@ -491,6 +564,7 @@ class MindustryClient:
             )
 
     def close(self) -> None:
+        """Stop the client and close the TCP/UDP sockets. Safe to call multiple times."""
         self._user_closed = True
         self._closed = True
         if self._tcp_writer:

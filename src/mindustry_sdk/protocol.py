@@ -41,10 +41,11 @@ ID_ASSET_REQ_STREAM = 4
 ID_ASSET_STREAM = 5
 
 
-# ---------- разбор входящих ----------
+# ---------- parsing incoming ----------
 
 @dataclass
 class Framework:
+    """A low-level ArcNet framework message (Register/KeepAlive/Ping/DiscoverHost)."""
     type: int
     connection_id: int | None = None
     ping_id: int | None = None
@@ -53,12 +54,19 @@ class Framework:
 
 @dataclass
 class GamePacket:
+    """A decoded game packet: numeric :attr:`packet_id` and decompressed :attr:`payload` bytes.
+
+    This is what an ``@client.on("packet")`` handler receives (as the second argument).
+    """
     packet_id: int
-    payload: bytes  # уже распакованный
+    payload: bytes  # already decompressed
 
 
 def parse_object(obj: bytes) -> Framework | GamePacket:
-    """Разбирает один объект NetSerializer (без транспортного префикса длины)."""
+    """Parse one NetSerializer object (without the transport length prefix).
+
+    :returns: a :class:`Framework` for framework messages, else a :class:`GamePacket`.
+    """
     if not obj:
         raise ValueError("empty object")
     first = obj[0]
@@ -90,25 +98,28 @@ def _parse_framework(obj: bytes) -> Framework:
     return Framework(t)  # KEEPALIVE / DISCOVER — без полей
 
 
-# ---------- сборка исходящих ----------
+# ---------- building outgoing ----------
 
 def build_game_payload(packet_id: int, body: bytes) -> bytes:
-    """NetSerializer payload без сжатия: [id][len:2][0][body]."""
+    """Build an uncompressed NetSerializer payload: ``[id][len:2 BE][0][body]``."""
     return bytes([packet_id]) + struct.pack(">H", len(body)) + b"\x00" + body
 
 
 def framework_register_udp(connection_id: int) -> bytes:
+    """RegisterUDP framework message (associates our UDP socket with the TCP connection)."""
     return bytes([FRAMEWORK, FW_REGISTER_UDP]) + struct.pack(">i", connection_id)
 
 
 def framework_keepalive() -> bytes:
+    """KeepAlive framework message (sent on idle TCP to avoid the server timeout)."""
     return bytes([FRAMEWORK, FW_KEEPALIVE])
 
 
 def framework_ping(ping_id: int, is_reply: bool) -> bytes:
+    """Ping framework message (``is_reply=True`` to answer a server ping)."""
     return bytes([FRAMEWORK, FW_PING]) + struct.pack(">i", ping_id) + bytes([1 if is_reply else 0])
 
 
 def tcp_frame(obj: bytes) -> bytes:
-    """Транспортный TCP-кадр: 2-байтный BE префикс длины + объект."""
+    """Wrap an object in a transport TCP frame: 2-byte big-endian length prefix + object."""
     return struct.pack(">H", len(obj)) + obj

@@ -57,55 +57,70 @@ def decode_mutf8(data: bytes) -> str:
 
 
 class Writer:
-    """Аналог arc Writes поверх растущего bytearray."""
+    """Big-endian byte writer mirroring arc ``Writes`` (chainable).
+
+    Method names match the Arc/Mindustry API: ``b`` byte, ``s`` short, ``us`` unsigned short,
+    ``i`` int, ``l`` long, ``f`` float, ``d`` double, ``bool``, ``str`` (modified UTF-8),
+    ``raw`` (raw bytes, no length prefix). Each returns ``self`` for chaining; call
+    :meth:`bytes` to get the result.
+    """
 
     def __init__(self) -> None:
         self.buf = bytearray()
 
-    def b(self, v: int) -> "Writer":          # byte (знаковый/беззнаковый — пишем младший байт)
+    def b(self, v: int) -> "Writer":          # byte (writes the low 8 bits)
         self.buf.append(v & 0xFF); return self
 
-    def raw(self, data: bytes) -> "Writer":   # сырые байты без префикса (как Writes.b(byte[]))
+    def raw(self, data: bytes) -> "Writer":   # raw bytes, no length prefix (like Writes.b(byte[]))
         self.buf.extend(data); return self
 
     def bool(self, v: bool) -> "Writer":
         self.buf.append(1 if v else 0); return self
 
-    def s(self, v: int) -> "Writer":          # short BE
+    def s(self, v: int) -> "Writer":          # short, big-endian
         self.buf.extend(struct.pack(">h", v)); return self
 
-    def us(self, v: int) -> "Writer":         # unsigned short BE
+    def us(self, v: int) -> "Writer":         # unsigned short, big-endian
         self.buf.extend(struct.pack(">H", v)); return self
 
-    def i(self, v: int) -> "Writer":          # int BE
+    def i(self, v: int) -> "Writer":          # int, big-endian
         self.buf.extend(struct.pack(">i", v)); return self
 
-    def l(self, v: int) -> "Writer":          # long BE
+    def l(self, v: int) -> "Writer":          # long, big-endian
         self.buf.extend(struct.pack(">q", v)); return self
 
-    def f(self, v: float) -> "Writer":        # float BE
+    def f(self, v: float) -> "Writer":        # float, big-endian
         self.buf.extend(struct.pack(">f", v)); return self
 
-    def d(self, v: float) -> "Writer":        # double BE
+    def d(self, v: float) -> "Writer":        # double, big-endian
         self.buf.extend(struct.pack(">d", v)); return self
 
-    def str(self, value: str) -> "Writer":    # Writes.str: u16 длина + modified UTF-8
+    def str(self, value: str) -> "Writer":
+        """Write a string as ``Writes.str``: u16 big-endian length + Java modified UTF-8."""
         enc = encode_mutf8(value)
         if len(enc) > 0xFFFF:
             raise ValueError("string too long for mUTF-8")
         self.us(len(enc)); self.raw(enc); return self
 
-    def opt_str(self, value: str | None) -> "Writer":  # TypeIO.writeString (nullable)
+    def opt_str(self, value: str | None) -> "Writer":
+        """Write a nullable string as ``TypeIO.writeString``: a 0/1 flag, then the string."""
         if value is None:
             return self.b(0)
         return self.b(1).str(value)
 
     def bytes(self) -> bytes:
+        """Return the written bytes."""
         return bytes(self.buf)
 
 
 class Reader:
-    """Аналог arc Reads поверх bytes."""
+    """Big-endian byte reader mirroring arc ``Reads``.
+
+    Method names match the Arc/Mindustry API: ``b`` signed byte, ``ub`` unsigned byte,
+    ``s`` short, ``us`` unsigned short, ``i`` int, ``l`` long, ``f`` float, ``d`` double,
+    ``bool``, ``str`` (modified UTF-8), ``raw(n)`` (n raw bytes). Reading past the end raises
+    ``EOFError``; :meth:`remaining` reports bytes left.
+    """
 
     def __init__(self, data: bytes) -> None:
         self.data = data
@@ -119,6 +134,7 @@ class Reader:
         return chunk
 
     def remaining(self) -> int:
+        """Number of unread bytes left."""
         return len(self.data) - self.pos
 
     def b(self) -> int:    return struct.unpack(">b", self._take(1))[0]   # signed byte
@@ -132,8 +148,10 @@ class Reader:
     def d(self) -> float:  return struct.unpack(">d", self._take(8))[0]
     def raw(self, n: int) -> bytes: return self._take(n)
 
-    def str(self) -> str:  # Reads.str: u16 длина + modified UTF-8
+    def str(self) -> str:
+        """Read a string as ``Reads.str``: u16 big-endian length + Java modified UTF-8."""
         return decode_mutf8(self._take(self.us()))
 
-    def opt_str(self) -> str | None:  # TypeIO.readString
+    def opt_str(self) -> str | None:
+        """Read a nullable string as ``TypeIO.readString``: a 0/1 flag, then the string."""
         return self.str() if self.b() != 0 else None
