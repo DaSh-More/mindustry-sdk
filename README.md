@@ -1,5 +1,7 @@
 # mindustry-sdk
 
+**English** · [Русский](README.ru.md)
+
 Asyncio SDK that connects to a [Mindustry](https://github.com/Anuken/Mindustry) multiplayer
 server **as a player** and lets you **control a unit programmatically** — move, aim, shoot,
 command units, build and chat — with a live `World` view of units, players and game state.
