@@ -21,10 +21,9 @@ class Point:
     x: float
     y: float
 
-    def dst(self, other: "Point | tuple[float, float]") -> float:
-        """Euclidean distance to another point or ``(x, y)`` tuple."""
-        ox, oy = (other.x, other.y) if isinstance(other, Point) else other
-        return math.hypot(self.x - ox, self.y - oy)
+    def dst(self, other: "Point | Unit") -> float:
+        """Euclidean distance to another point/unit (anything with ``.x``/``.y``)."""
+        return math.hypot(self.x - other.x, self.y - other.y)
 
 
 class Team:
@@ -102,7 +101,7 @@ class Unit:
         return self.raw.get("y", 0.0)
 
     @property
-    def pos(self) -> Point:
+    def position(self) -> Point:
         return Point(self.x, self.y)
 
     @property
@@ -148,11 +147,9 @@ class Unit:
         c = self.controller
         return c.get("player_id") if c and c.get("type") == "player" else None
 
-    def dst(self, other: "Unit | Point | tuple[float, float]") -> float:
-        """Distance to another unit, point or ``(x, y)`` tuple."""
-        if isinstance(other, Unit):
-            other = other.pos
-        return self.pos.dst(other)
+    def dst(self, other: "Unit | Point") -> float:
+        """Distance to another unit or point (anything with ``.x``/``.y``)."""
+        return self.position.dst(Point(other.x, other.y))
 
     def __repr__(self) -> str:
         return (f"Unit(id={self.id}, {self.class_name}, team={self.team.name}, "
@@ -193,7 +190,7 @@ class Player:
         return self._world.units.get(self.unit_id)  # type: ignore[attr-defined]
 
     @property
-    def pos(self) -> Point:
+    def position(self) -> Point:
         return Point(self.raw.get("x", 0.0), self.raw.get("y", 0.0))
 
     def __repr__(self) -> str:

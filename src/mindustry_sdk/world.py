@@ -77,15 +77,9 @@ class World:
         mu = self.my_unit_id
         return [u for u in self.units.values() if u.team == t and u.id != mu]
 
-    def nearest_enemy(self, point_or_x: "Point | tuple[float, float] | float",
-                      y: float | None = None) -> Unit | None:
-        """The visible enemy unit closest to a point, ``(x, y)`` tuple, or ``x, y`` args."""
-        if y is not None:
-            px, py = float(point_or_x), float(y)  # type: ignore[arg-type]
-        elif isinstance(point_or_x, Point):
-            px, py = point_or_x.x, point_or_x.y
-        else:
-            px, py = point_or_x  # type: ignore[misc]
+    def nearest_enemy(self, origin: "Point | Unit | Player") -> Unit | None:
+        """The visible enemy unit closest to ``origin`` (any object with ``.x``/``.y``)."""
+        px, py = origin.x, origin.y
         es = self.enemies()
         if not es:
             return None

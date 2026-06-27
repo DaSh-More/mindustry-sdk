@@ -1,12 +1,12 @@
 """Bot flies in a circle around the spawn point.
 
-Usage: pyclient/.venv/bin/python -m mindustry_sdk.examples.follow_circle
+Usage: python -m mindustry_sdk.examples.follow_circle [host]
 """
 import asyncio
 import math
 import sys
 
-from mindustry_sdk import MindustryClient
+from mindustry_sdk import MindustryClient, Point
 
 HOST = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
 RADIUS = 64.0   # 8 tiles
@@ -27,8 +27,8 @@ def main() -> None:
         if not c.spawned:
             return
         state["a"] += (SPEED / RADIUS) * (66 / 1000)
-        c.move_to(state["cx"] + RADIUS * math.cos(state["a"]),
-                  state["cy"] + RADIUS * math.sin(state["a"]))
+        c.move_to(Point(state["cx"] + RADIUS * math.cos(state["a"]),
+                        state["cy"] + RADIUS * math.sin(state["a"])))
 
     asyncio.run(bot.run())
 

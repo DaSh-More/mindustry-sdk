@@ -23,7 +23,7 @@ async def spawned(c):
 async def tick(c):
     enemy = c.world.nearest_enemy(c.x, c.y)   # a Unit, or None
     if enemy:
-        c.move_to(enemy)         # accepts a Unit / Point / (x, y)
+        c.move_to(enemy)         # a positional object: Unit / Point / Player
         c.aim(enemy)
         c.shoot(True)
     else:
@@ -72,15 +72,19 @@ then performs the join handshake.
 
 | method | action |
 |--------|--------|
-| `move_to(x, y)` / `move_by(dx, dy)` | set unit position (a non-strict server trusts it) |
-| `aim(x, y)` / `shoot(on)` | aim cursor / fire weapons |
-| `command_units(ids, pos=…, unit_target=…, build_target=…)` | RTS order to AI units |
-| `set_unit_command(ids, cmd_id)` / `set_unit_stance(ids, stance_id, on)` | command / stance |
-| `control_unit(unit_id)` / `respawn()` | possess another unit / respawn |
+| `move_to(target)` / `move_by(dx, dy)` | set unit position (a non-strict server trusts it) |
+| `aim(target)` / `shoot(on)` | aim cursor / fire weapons |
+| `command_units(units, pos=…, target=…, build_target=…)` | RTS order to AI units |
+| `set_unit_command(units, cmd_id)` / `set_unit_stance(units, stance_id, on)` | command / stance |
+| `control_unit(unit)` / `respawn()` | possess another unit / respawn |
 | `tile_config(pos, value)` / `rotate_block(pos, cw)` / `request_item(pos, item_id, n)` | blocks |
 | `say(text)` | chat |
 
-Coordinates are in world units (1 tile = 8 units).
+Positional arguments (`target`, `pos`) take a **positional object** — anything with `.x`/`.y`
+or a `.position` of type `Point` (`Point`, `Unit`, `Player`, the client itself). For raw
+coordinates wrap them: `move_to(Point(x, y))`. Raw tuples / separate `x, y` args are not
+accepted on purpose — one uniform form is easier to read and debug. `units`/`target` accept
+`Unit` objects or ids. Coordinates are world units (1 tile = 8).
 
 ### World (`bot.world`)
 

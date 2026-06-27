@@ -1,7 +1,9 @@
 """Object model tests: Point, Team, Unit, Player, World wrapping, command normalization."""
+import pytest
+
 from mindustry_sdk import Player, Point, Team, Unit, UnitType
 from mindustry_sdk import models
-from mindustry_sdk.client import _to_id, _to_ids, _to_xy
+from mindustry_sdk.client import _pos, _to_id, _to_ids
 from mindustry_sdk.world import World
 
 
@@ -22,7 +24,7 @@ def _enemy_raw():
 
 
 def test_point():
-    assert Point(0, 0).dst((3, 4)) == 5.0
+    assert Point(0, 0).dst(Point(3, 4)) == 5.0
     assert Point(0, 0).dst(Point(0, 10)) == 10.0
 
 
@@ -45,7 +47,8 @@ def test_unit():
     assert u.type == UnitType(3)
     assert u.controlled_by_player_id == 1
     assert u.class_name == "UnitEntity"
-    assert u.dst((103, 204)) == 5.0
+    assert u.position == Point(100.0, 200.0)
+    assert u.dst(Point(103, 204)) == 5.0
 
 
 def test_world_wraps_objects():
@@ -62,9 +65,9 @@ def test_world_wraps_objects():
 
     enemies = w.enemies()
     assert len(enemies) == 1 and enemies[0].id == 9 and enemies[0].team == models.crux
-    assert w.nearest_enemy(w.me.x, w.me.y).id == 9
-    assert w.nearest_enemy(w.me.pos).id == 9   # accepts a Point too
-    assert w.allies() == []                    # only our own unit is friendly here
+    assert w.nearest_enemy(w.me).id == 9                # any positional object
+    assert w.nearest_enemy(w.me.position).id == 9       # a Point works too
+    assert w.allies() == []                             # only our own unit is friendly here
 
 
 def test_command_normalizers():
@@ -73,6 +76,8 @@ def test_command_normalizers():
     assert _to_id(7) == 7
     assert _to_id(None) is None
     assert _to_ids([u, 7]) == [5, 7]
-    assert _to_xy(u) == (100.0, 200.0)
-    assert _to_xy(Point(1, 2)) == (1.0, 2.0)
-    assert _to_xy((3, 4)) == (3.0, 4.0)
+    # _pos accepts positional objects (.x/.y or .position), not tuples / loose args
+    assert _pos(u) == (100.0, 200.0)
+    assert _pos(Point(1, 2)) == (1.0, 2.0)
+    with pytest.raises(TypeError):
+        _pos((3, 4))

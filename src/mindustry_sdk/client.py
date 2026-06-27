@@ -29,11 +29,24 @@ TILE = 8.0
 MISMATCH_TIMEOUT = 4.0
 
 
-def _to_xy(v: "Point | Unit | tuple[float, float]") -> tuple[float, float]:
-    """Normalize a Point/Unit/(x, y) into an ``(x, y)`` float tuple."""
-    if isinstance(v, (Point, Unit)):
-        return float(v.x), float(v.y)
-    return float(v[0]), float(v[1])
+def _pos(obj: object) -> tuple[float, float]:
+    """Extract ``(x, y)`` from a positional object.
+
+    Accepts anything with a ``.position`` of type :class:`~mindustry_sdk.models.Point`, or with
+    numeric ``.x``/``.y`` attributes (e.g. ``Point``, ``Unit``, ``Player``, the client itself).
+    Raw tuples / separate ``x, y`` args are intentionally not accepted — pass a ``Point(x, y)``
+    for uniformity and easier debugging.
+    """
+    p = getattr(obj, "position", None)
+    if isinstance(p, Point):
+        return float(p.x), float(p.y)
+    x = getattr(obj, "x", None)
+    y = getattr(obj, "y", None)
+    if isinstance(x, (int, float)) and isinstance(y, (int, float)):
+        return float(x), float(y)
+    raise TypeError(
+        f"expected an object with .x/.y or a .position: Point "
+        f"(e.g. Point, Unit, Player), got {type(obj).__name__}")
 
 
 def _to_id(v: "Unit | int | None") -> int | None:
@@ -480,24 +493,30 @@ class MindustryClient:
         w.f(self.x); w.f(self.y); w.f(self.view_w); w.f(self.view_h)  # view
         self._send_udp(proto.build_game_payload(registry.active.packet_ids["clientSnapshot"], w.bytes()))
 
+    @property
+    def position(self) -> Point:
+        """The bot's current commanded position as a :class:`~mindustry_sdk.models.Point`."""
+        return Point(self.x, self.y)
+
     # ---------- control API ----------
-    def move_to(self, pos: "Point | Unit | tuple[float, float] | float", y: float | None = None) -> None:
+    def move_to(self, target: "Point | Unit | Player") -> None:
         """Set the controlled unit's target position (world units; 1 tile = 8).
 
-        Accepts a :class:`~mindustry_sdk.models.Point`, a :class:`~mindustry_sdk.models.Unit`,
-        an ``(x, y)`` tuple, or two ``x, y`` arguments. On a non-strict server (the default) the
-        server trusts this position, so call it every tick for smooth movement.
+        ``target`` is a positional object — anything with ``.x``/``.y`` or a ``.position``
+        (``Point``, ``Unit``, ``Player``, …). For raw coordinates pass ``Point(x, y)``.
+        On a non-strict server (the default) the server trusts this position, so call it every
+        tick for smooth movement.
         """
-        self.x, self.y = (float(pos), float(y)) if y is not None else _to_xy(pos)
+        self.x, self.y = _pos(target)
 
     def move_by(self, dx: float, dy: float) -> None:
         """Shift the target position by ``(dx, dy)`` world units (relative :meth:`move_to`)."""
         self.x += dx
         self.y += dy
 
-    def aim(self, target: "Point | Unit | tuple[float, float] | float", y: float | None = None) -> None:
-        """Aim the unit's cursor/weapons at a Point/Unit/``(x, y)`` (or two ``x, y`` args)."""
-        self.aim_x, self.aim_y = (float(target), float(y)) if y is not None else _to_xy(target)
+    def aim(self, target: "Point | Unit | Player") -> None:
+        """Aim the unit's cursor/weapons at a positional object (``.x``/``.y`` or ``.position``)."""
+        self.aim_x, self.aim_y = _pos(target)
 
     def shoot(self, on: bool = True) -> None:
         """Hold (``True``) or release (``False``) the fire button for the unit's weapons."""
@@ -510,20 +529,19 @@ class MindustryClient:
         """
         self._send_tcp(cmd.send_chat(text))
 
-    def command_units(self, units: "list[Unit | int]",
-                      pos: "Point | Unit | tuple[float, float] | None" = None,
+    def command_units(self, units: "list[Unit | int]", pos: "Point | Unit | None" = None,
                       target: "Unit | int | None" = None, build_target: int | None = None,
                       queue: bool = False, final: bool = True) -> None:
         """Issue an RTS-style order to friendly AI units.
 
         :param units: units (objects) or unit ids to command.
-        :param pos: a Point/Unit/``(x, y)`` to move to, or ``None``.
+        :param pos: a positional object (``Point``/``Unit``/…) to move to, or ``None``.
         :param target: an enemy :class:`Unit` (or id) to attack, or ``None``.
         :param build_target: packed tile position of a building to attack, or ``None``.
         :param queue: if ``True``, append to the command queue instead of replacing it.
         :param final: ``True`` for the last batch when commanding in chunks.
         """
-        xy = _to_xy(pos) if pos is not None else None
+        xy = _pos(pos) if pos is not None else None
         self._send_tcp(cmd.command_units(_to_ids(units), xy, _to_id(target), build_target,
                                          queue, final))
 

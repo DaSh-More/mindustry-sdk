@@ -24,7 +24,7 @@ def main() -> None:
     async def on_tick(c):
         if not c.spawned:
             return
-        enemy = c.world.nearest_enemy(c.x, c.y)
+        enemy = c.world.nearest_enemy(c)   # the client is positional (has .x/.y/.position)
         if enemy is None:
             c.shoot(False)
             return

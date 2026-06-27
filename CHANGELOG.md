@@ -7,10 +7,14 @@ Object model (phase 1). **Breaking**: the world now returns typed objects instea
 - `world.units` / `world.players` hold `Unit` / `Player` objects; `world.me` is a `Unit`,
   `world.enemies()` / `allies()` / `nearest_enemy()` return `Unit`s.
 - New types: `Unit`, `Player`, `Team` (+ constants), `Point`, `UnitType` (id-only for now).
-  Every wrapper keeps the raw dict as `.raw`.
-- Control methods accept objects and primitives: `move_to(Point|Unit|(x,y)|x,y)`,
-  `aim(Unit|Point|(x,y))`, `command_units([Unit], pos=…, target=Unit)`, `control_unit(Unit)`.
-- Migration: `unit["x"]` -> `unit.x`, `unit["team"]` -> `unit.team` (a `Team`), ids -> objects.
+  `Unit`/`Player` expose `.position` (a `Point`). Every wrapper keeps the raw dict as `.raw`.
+- Positional control args take one uniform form — a **positional object** with `.x`/`.y` or a
+  `.position: Point` (`Point`, `Unit`, `Player`, the client): `move_to(target)`, `aim(target)`,
+  `command_units(units, pos=…, target=…)`, `nearest_enemy(origin)`. Raw tuples / separate `x, y`
+  are not accepted (use `Point(x, y)`) — one form is easier to read and debug.
+- `units`/`target` accept `Unit` objects or ids. The client itself is positional (`c.position`).
+- Migration: `unit["x"]` -> `unit.x`, `unit["team"]` -> `unit.team` (a `Team`), ids -> objects,
+  `move_to(x, y)` -> `move_to(Point(x, y))`.
 - Content names (Block/Item/UnitType with names) and Building/tiles come in a later phase
   (see `docs/object-model-plan.md`).
 

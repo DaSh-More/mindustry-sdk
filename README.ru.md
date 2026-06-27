@@ -24,7 +24,7 @@ async def spawned(c):
 async def tick(c):
     enemy = c.world.nearest_enemy(c.x, c.y)   # объект Unit или None
     if enemy:
-        c.move_to(enemy)         # принимает Unit / Point / (x, y)
+        c.move_to(enemy)         # позиционный объект: Unit / Point / Player
         c.aim(enemy)
         c.shoot(True)
     else:
@@ -73,15 +73,19 @@ uv run python -m mindustry_sdk.examples.chase_enemy   127.0.0.1   # охотит
 
 | метод | действие |
 |--------|--------|
-| `move_to(x, y)` / `move_by(dx, dy)` | задать позицию юнита (нестрогий сервер ей доверяет) |
-| `aim(x, y)` / `shoot(on)` | прицел / огонь |
-| `command_units(ids, pos=…, unit_target=…, build_target=…)` | RTS-приказ AI-юнитам |
-| `set_unit_command(ids, cmd_id)` / `set_unit_stance(ids, stance_id, on)` | команда / стойка |
-| `control_unit(unit_id)` / `respawn()` | вселиться в другой юнит / респавн |
+| `move_to(target)` / `move_by(dx, dy)` | задать позицию юнита (нестрогий сервер ей доверяет) |
+| `aim(target)` / `shoot(on)` | прицел / огонь |
+| `command_units(units, pos=…, target=…, build_target=…)` | RTS-приказ AI-юнитам |
+| `set_unit_command(units, cmd_id)` / `set_unit_stance(units, stance_id, on)` | команда / стойка |
+| `control_unit(unit)` / `respawn()` | вселиться в другой юнит / респавн |
 | `tile_config(pos, value)` / `rotate_block(pos, cw)` / `request_item(pos, item_id, n)` | блоки |
 | `say(text)` | чат |
 
-Координаты — в мировых единицах (1 тайл = 8 единиц).
+Позиционные аргументы (`target`, `pos`) принимают **позиционный объект** — что угодно с `.x`/`.y`
+или с `.position` типа `Point` (`Point`, `Unit`, `Player`, сам клиент). Для «голых» координат
+оберни: `move_to(Point(x, y))`. Кортежи и отдельные `x, y` намеренно не принимаются — одна
+единообразная форма проще для чтения и отладки. `units`/`target` принимают объекты `Unit` или id.
+Координаты — в мировых единицах (1 тайл = 8).
 
 ### Мир (`bot.world`)
 
